@@ -13,22 +13,12 @@ func NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:          "singularity-cli",
 		Short:        "Единый CLI рабочего окружения: Jira, Mattermost, QA-panel",
-		Long:         "Единый CLI рабочего окружения: Jira, Mattermost, QA-panel",
 		SilenceUsage: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
 	}
 	root.PersistentFlags().BoolVar(&jsonOut, "json", false, "машинный вывод (JSON)")
-	// Set custom help template to show usage and flags
-	root.SetHelpTemplate(`{{.Long}}
-
-Usage:
-  {{.UseLine}}{{if .HasLocalFlags}}
-
-Flags:
-{{.LocalFlags.FlagUsages | trimTrailingWhitespaces}}{{end}}{{if .HasInheritedFlags}}
-
-Global Flags:
-{{.InheritedFlags.FlagUsages | trimTrailingWhitespaces}}{{end}}
-`)
 	return root
 }
 
