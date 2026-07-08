@@ -2,10 +2,10 @@ package cmd
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os"
 	"strings"
-	"sync"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -13,18 +13,23 @@ import (
 	"singularity-cli/internal/config"
 )
 
-// stdinReaders хранит один bufio.Reader на *cobra.Command: несколько
+type stdinReaderKey struct{}
+
+// cmdStdin возвращает один общий bufio.Reader на команду: несколько
 // setupX-вызовов подряд (например, в init) должны делить общий буфер над
 // cmd.InOrStdin(), иначе байты, буферизованные, но не прочитанные первым
 // bufio.Reader, теряются при создании следующего поверх того же источника.
-var stdinReaders sync.Map // map[*cobra.Command]*bufio.Reader
-
+// Reader хранится в контексте самой команды, а не в глобальной мапе.
 func cmdStdin(cmd *cobra.Command) *bufio.Reader {
-	if v, ok := stdinReaders.Load(cmd); ok {
-		return v.(*bufio.Reader)
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if r, ok := ctx.Value(stdinReaderKey{}).(*bufio.Reader); ok {
+		return r
 	}
 	r := bufio.NewReader(cmd.InOrStdin())
-	stdinReaders.Store(cmd, r)
+	cmd.SetContext(context.WithValue(ctx, stdinReaderKey{}, r))
 	return r
 }
 
