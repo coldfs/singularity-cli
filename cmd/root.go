@@ -21,6 +21,7 @@ func NewRootCmd() *cobra.Command {
 	root.PersistentFlags().BoolVar(&jsonOut, "json", false, "машинный вывод (JSON)")
 	root.AddCommand(newJiraCmd())
 	root.AddCommand(newMMCmd())
+	root.AddCommand(newQACmd())
 	return root
 }
 
