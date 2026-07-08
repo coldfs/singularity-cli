@@ -25,13 +25,22 @@ func newMMCmd() *cobra.Command {
 	return cmd
 }
 
-func mmToken() (string, error) {
+func mmToken(cmd *cobra.Command) (string, error) {
 	cfg, err := loadConfig()
 	if err != nil {
 		return "", err
 	}
 	if cfg.MM == nil || cfg.MM.Token == "" {
-		return "", errNotConfigured("mm")
+		done, err := maybeInteractiveSetup(cmd, "mm")
+		if err != nil {
+			return "", err
+		}
+		if !done {
+			return "", errNotConfigured("mm")
+		}
+		if cfg, err = loadConfig(); err != nil {
+			return "", err
+		}
 	}
 	return cfg.MM.Token, nil
 }
@@ -63,8 +72,8 @@ func collectUserIDs(thread *client.Thread) []string {
 	return ids
 }
 
-func mmClientFor(rawURL string) (*client.Client, string, error) {
-	token, err := mmToken()
+func mmClientFor(cmd *cobra.Command, rawURL string) (*client.Client, string, error) {
+	token, err := mmToken(cmd)
 	if err != nil {
 		return nil, "", err
 	}
@@ -89,7 +98,7 @@ func newMMGetCmd() *cobra.Command {
 		Short: "Прочитать тред как Markdown",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, postID, err := mmClientFor(args[0])
+			c, postID, err := mmClientFor(cmd, args[0])
 			if err != nil {
 				return err
 			}
@@ -164,7 +173,7 @@ func newMMWatchCmd() *cobra.Command {
 			if interval <= 0 {
 				return fmt.Errorf("--interval must be a positive number of seconds, got %d", interval)
 			}
-			c, postID, err := mmClientFor(args[0])
+			c, postID, err := mmClientFor(cmd, args[0])
 			if err != nil {
 				return err
 			}
@@ -212,7 +221,7 @@ func newMMReplyCmd() *cobra.Command {
 		Short: "Ответить в тред",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, postID, err := mmClientFor(args[0])
+			c, postID, err := mmClientFor(cmd, args[0])
 			if err != nil {
 				return err
 			}

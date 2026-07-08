@@ -20,13 +20,22 @@ func newJiraCmd() *cobra.Command {
 	return cmd
 }
 
-func jiraClientFromConfig() (*jira.Client, *config.Jira, error) {
+func jiraClientFromConfig(cmd *cobra.Command) (*jira.Client, *config.Jira, error) {
 	cfg, err := loadConfig()
 	if err != nil {
 		return nil, nil, err
 	}
 	if cfg.Jira == nil || cfg.Jira.URL == "" || cfg.Jira.Token == "" {
-		return nil, nil, errNotConfigured("jira")
+		done, err := maybeInteractiveSetup(cmd, "jira")
+		if err != nil {
+			return nil, nil, err
+		}
+		if !done {
+			return nil, nil, errNotConfigured("jira")
+		}
+		if cfg, err = loadConfig(); err != nil {
+			return nil, nil, err
+		}
 	}
 	return jira.NewClient(cfg.Jira.URL, cfg.Jira.Token), cfg.Jira, nil
 }
@@ -52,7 +61,7 @@ func newJiraShowCmd() *cobra.Command {
 		Short: "Показать задачу целиком (Markdown)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			jc, sec, err := jiraClientFromConfig()
+			jc, sec, err := jiraClientFromConfig(cmd)
 			if err != nil {
 				return err
 			}
@@ -113,7 +122,7 @@ func newJiraStateCmd() *cobra.Command {
 		Short: "Краткое состояние: статус, родитель, подзадачи",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			jc, _, err := jiraClientFromConfig()
+			jc, _, err := jiraClientFromConfig(cmd)
 			if err != nil {
 				return err
 			}
@@ -162,7 +171,7 @@ func newJiraExportCmd() *cobra.Command {
 		Short: "Выгрузить задачу с подзадачами в дерево TASK.md",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			jc, _, err := jiraClientFromConfig()
+			jc, _, err := jiraClientFromConfig(cmd)
 			if err != nil {
 				return err
 			}
@@ -186,7 +195,7 @@ func newJiraStatusCmd() *cobra.Command {
 		Short: "Перевести задачу в статус по имени",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			jc, _, err := jiraClientFromConfig()
+			jc, _, err := jiraClientFromConfig(cmd)
 			if err != nil {
 				return err
 			}
@@ -209,7 +218,7 @@ func newJiraSubtaskCmd() *cobra.Command {
 		Short: "Создать подзадачу",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			jc, sec, err := jiraClientFromConfig()
+			jc, sec, err := jiraClientFromConfig(cmd)
 			if err != nil {
 				return err
 			}
@@ -239,7 +248,7 @@ func newJiraAssignCmd() *cobra.Command {
 			if !me {
 				return fmt.Errorf("поддерживается только --me")
 			}
-			jc, _, err := jiraClientFromConfig()
+			jc, _, err := jiraClientFromConfig(cmd)
 			if err != nil {
 				return err
 			}
@@ -280,7 +289,7 @@ func newJiraSprintCmd() *cobra.Command {
 			if board == 0 && len(args) == 0 {
 				return fmt.Errorf("укажи проект аргументом или доску через --board")
 			}
-			jc, _, err := jiraClientFromConfig()
+			jc, _, err := jiraClientFromConfig(cmd)
 			if err != nil {
 				return err
 			}

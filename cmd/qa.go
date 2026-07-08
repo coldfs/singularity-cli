@@ -17,14 +17,24 @@ func newQACmd() *cobra.Command {
 
 // qaClientFromConfig возвращает клиент и имя Тестового сервера
 // (аргумент команды приоритетнее default_server из конфига).
-func qaClientFromConfig(args []string) (*qa.Client, string, error) {
+func qaClientFromConfig(cmd *cobra.Command, args []string) (*qa.Client, string, error) {
 	cfg, err := loadConfig()
 	if err != nil {
 		return nil, "", err
 	}
 	sec := cfg.QA
 	if sec == nil || sec.Username == "" || sec.Password == "" {
-		return nil, "", errNotConfigured("qa")
+		done, err := maybeInteractiveSetup(cmd, "qa")
+		if err != nil {
+			return nil, "", err
+		}
+		if !done {
+			return nil, "", errNotConfigured("qa")
+		}
+		if cfg, err = loadConfig(); err != nil {
+			return nil, "", err
+		}
+		sec = cfg.QA
 	}
 	baseURL := sec.BaseURL
 	if baseURL == "" {
@@ -56,7 +66,7 @@ func newQAStatusCmd() *cobra.Command {
 		Short: "Состояние Тестового сервера",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, server, err := qaClientFromConfig(args)
+			c, server, err := qaClientFromConfig(cmd, args)
 			if err != nil {
 				return err
 			}
@@ -84,7 +94,7 @@ func qaActionCmd(use, short, action string, run func(c *qa.Client, server string
 		Short: short,
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, server, err := qaClientFromConfig(args)
+			c, server, err := qaClientFromConfig(cmd, args)
 			if err != nil {
 				return err
 			}

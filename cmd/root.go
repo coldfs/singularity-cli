@@ -22,6 +22,7 @@ func NewRootCmd() *cobra.Command {
 	root.AddCommand(newJiraCmd())
 	root.AddCommand(newMMCmd())
 	root.AddCommand(newQACmd())
+	root.AddCommand(newAuthCmd(), newInitCmd())
 	return root
 }
 
