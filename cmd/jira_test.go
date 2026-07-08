@@ -26,6 +26,7 @@ const jiraCommentsFixture = `{"comments": [
 
 func fakeJira(t *testing.T) *httptest.Server {
 	t.Helper()
+	clearServiceEnv(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /rest/api/2/issue/PROJ-1/comment", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(jiraCommentsFixture))
@@ -120,6 +121,7 @@ func TestJiraStateJSON(t *testing.T) {
 }
 
 func TestJiraNotConfigured(t *testing.T) {
+	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
 	_, _, err := runCLI(t, "jira", "show", "PROJ-1")
 	if err == nil || !strings.Contains(err.Error(), "auth jira") {

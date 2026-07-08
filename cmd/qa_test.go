@@ -19,6 +19,7 @@ import (
 // свежий токен, с которым запросы проходят.
 func fakeQA(t *testing.T, requireRelogin bool) (*httptest.Server, *[]string) {
 	t.Helper()
+	clearServiceEnv(t)
 	var requests []string
 	validToken := "fresh-token"
 	if !requireRelogin {
@@ -174,6 +175,7 @@ func TestQAExplicitServerArg(t *testing.T) {
 }
 
 func TestQANotConfigured(t *testing.T) {
+	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
 	_, _, err := runCLI(t, "qa", "status")
 	if err == nil || !strings.Contains(err.Error(), "auth qa") {

@@ -175,7 +175,12 @@ func newJiraExportCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := exporter.Export(jc, args[0], dir); err != nil {
+			// В --json-режиме stdout несёт только JSON-конверт; прогресс уходит в stderr.
+			progressOut := cmd.OutOrStdout()
+			if jsonOut {
+				progressOut = cmd.ErrOrStderr()
+			}
+			if err := exporter.Export(progressOut, jc, args[0], dir); err != nil {
 				return err
 			}
 			if jsonOut {

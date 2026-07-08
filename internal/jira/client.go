@@ -146,9 +146,9 @@ func (c *Client) do(method, path string, body any) ([]byte, error) {
 	case http.StatusOK, http.StatusCreated, http.StatusNoContent:
 		// ok
 	case http.StatusUnauthorized:
-		return nil, fmt.Errorf("authentication failed (401) — your token is invalid or expired. Update it in ~/.config/jira-ai-planer/config.json")
+		return nil, fmt.Errorf("authentication failed (401) — your token is invalid or expired. Update it: запусти 'singularity-cli auth jira'")
 	case http.StatusForbidden:
-		return nil, fmt.Errorf("access denied (403) — your token does not have permission for this resource. Check token scopes or update it in ~/.config/jira-ai-planer/config.json")
+		return nil, fmt.Errorf("access denied (403) — your token does not have permission for this resource. Check token scopes or update it: запусти 'singularity-cli auth jira'")
 	case http.StatusNotFound:
 		return nil, fmt.Errorf("not found (404) — issue or resource %s does not exist in Jira", path)
 	default:

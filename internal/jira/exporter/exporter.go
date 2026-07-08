@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"singularity-cli/internal/jira"
@@ -10,7 +11,7 @@ import (
 	"time"
 )
 
-func Export(client *jira.Client, issueKey string, baseDir string) error {
+func Export(w io.Writer, client *jira.Client, issueKey string, baseDir string) error {
 	issue, err := client.GetIssue(issueKey)
 	if err != nil {
 		return fmt.Errorf("getting issue: %w", err)
@@ -32,12 +33,12 @@ func Export(client *jira.Client, issueKey string, baseDir string) error {
 		return fmt.Errorf("writing %s: %w", taskPath, err)
 	}
 
-	fmt.Printf("Exported %s -> %s\n", issueKey, taskPath)
+	fmt.Fprintf(w, "Exported %s -> %s\n", issueKey, taskPath)
 
 	if len(issue.Fields.Subtasks) > 0 {
 		subtasksDir := filepath.Join(issueDir, "SUBTASKS")
 		for _, sub := range issue.Fields.Subtasks {
-			if err := Export(client, sub.Key, subtasksDir); err != nil {
+			if err := Export(w, client, sub.Key, subtasksDir); err != nil {
 				return fmt.Errorf("exporting subtask %s: %w", sub.Key, err)
 			}
 

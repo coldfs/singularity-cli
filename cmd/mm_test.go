@@ -20,6 +20,7 @@ const mmThreadFixture = `{
 
 func fakeMM(t *testing.T) (*httptest.Server, *[]string) {
 	t.Helper()
+	clearServiceEnv(t)
 	var created []string
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v4/posts/{id}/thread", func(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +90,7 @@ func TestMMReply(t *testing.T) {
 }
 
 func TestMMNotConfigured(t *testing.T) {
+	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
 	_, _, err := runCLI(t, "mm", "get", "https://mm.example.com/team/pl/x1")
 	if err == nil || !strings.Contains(err.Error(), "auth mm") {

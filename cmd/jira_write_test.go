@@ -14,6 +14,7 @@ import (
 // fakeJiraFull поднимает фейковый Jira с write-эндпоинтами и записывает тела запросов.
 func fakeJiraFull(t *testing.T) (*httptest.Server, *[]string) {
 	t.Helper()
+	clearServiceEnv(t)
 	var bodies []string
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /rest/api/2/issue/PROJ-1/comment", func(w http.ResponseWriter, r *http.Request) {
@@ -187,5 +188,28 @@ func TestJiraExport(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "PROJ-1", "TASK.md")); err != nil {
 		t.Errorf("expected exported TASK.md: %v", err)
+	}
+}
+
+// TestJiraExportJSONIsParseable — регрессия: в --json-режиме stdout должен
+// нести только JSON-конверт, а строки прогресса ("Exported ...") уходят в stderr.
+func TestJiraExportJSONIsParseable(t *testing.T) {
+	fakeJiraFull(t)
+	out, errOut, err := runCLI(t, "--json", "jira", "export", "PROJ-1", "--dir", t.TempDir())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var got struct {
+		Key string `json:"key"`
+		Dir string `json:"dir"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("stdout must be pure, parseable JSON: %v\n%s", err, out)
+	}
+	if got.Key != "PROJ-1" {
+		t.Errorf("expected key PROJ-1, got %+v", got)
+	}
+	if !strings.Contains(errOut, "Exported") {
+		t.Errorf("expected progress rerouted to stderr, got: %s", errOut)
 	}
 }

@@ -24,6 +24,7 @@ func runCLIWithStdin(t *testing.T, stdin string, args ...string) (string, string
 }
 
 func TestAuthJiraWritesConfig(t *testing.T) {
+	clearServiceEnv(t)
 	p := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("SINGULARITY_CONFIG", p)
 	_, _, err := runCLIWithStdin(t, "https://jira.example.com\nsecret-token\n", "auth", "jira")
@@ -44,6 +45,7 @@ func TestAuthJiraWritesConfig(t *testing.T) {
 }
 
 func TestAuthMMWritesConfig(t *testing.T) {
+	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
 	_, _, err := runCLIWithStdin(t, "mm-bot-token\n", "auth", "mm")
 	if err != nil {
@@ -56,6 +58,7 @@ func TestAuthMMWritesConfig(t *testing.T) {
 }
 
 func TestAuthQAWritesConfig(t *testing.T) {
+	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
 	_, _, err := runCLIWithStdin(t, "user\npass\ny234\n", "auth", "qa")
 	if err != nil {
@@ -71,6 +74,7 @@ func TestAuthQAWritesConfig(t *testing.T) {
 }
 
 func TestAuthUnknownService(t *testing.T) {
+	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
 	_, _, err := runCLIWithStdin(t, "", "auth", "slack")
 	if err == nil || !strings.Contains(err.Error(), "slack") {
@@ -79,6 +83,7 @@ func TestAuthUnknownService(t *testing.T) {
 }
 
 func TestInitConfiguresAllServices(t *testing.T) {
+	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
 	stdin := "https://jira.example.com\njt\nmt\nqu\nqp\ny234\n"
 	_, _, err := runCLIWithStdin(t, stdin, "init")
@@ -92,6 +97,7 @@ func TestInitConfiguresAllServices(t *testing.T) {
 }
 
 func TestAuthPreservesOtherSections(t *testing.T) {
+	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
 	if err := config.Save(&config.Config{MM: &config.MM{Token: "keep-me"}}); err != nil {
 		t.Fatal(err)

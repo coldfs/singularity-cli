@@ -19,6 +19,18 @@ func runCLI(t *testing.T, args ...string) (string, string, error) {
 	return out.String(), errOut.String(), err
 }
 
+// clearServiceEnv изолирует тест от SINGULARITY_*-переменных внешнего окружения.
+func clearServiceEnv(t *testing.T) {
+	t.Helper()
+	for _, v := range []string{
+		"SINGULARITY_JIRA_URL", "SINGULARITY_JIRA_TOKEN", "SINGULARITY_MM_TOKEN",
+		"SINGULARITY_QA_BASE_URL", "SINGULARITY_QA_USERNAME", "SINGULARITY_QA_PASSWORD",
+		"SINGULARITY_QA_SERVER",
+	} {
+		t.Setenv(v, "")
+	}
+}
+
 func TestRootHelp(t *testing.T) {
 	out, _, err := runCLI(t, "--help")
 	if err != nil {
