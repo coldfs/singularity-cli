@@ -2,18 +2,21 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"singularity-cli/internal/config"
 	"singularity-cli/internal/jira"
 	"singularity-cli/internal/jira/converter"
+	"singularity-cli/internal/jira/exporter"
 	"singularity-cli/internal/jira/viewer"
 )
 
 func newJiraCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "jira", Short: "Задачи Jira"}
-	cmd.AddCommand(newJiraShowCmd(), newJiraStateCmd())
+	cmd.AddCommand(newJiraShowCmd(), newJiraStateCmd(), newJiraExportCmd(),
+		newJiraStatusCmd(), newJiraSubtaskCmd(), newJiraAssignCmd(), newJiraSprintCmd())
 	return cmd
 }
 
@@ -150,4 +153,179 @@ func newJiraStateCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func newJiraExportCmd() *cobra.Command {
+	var dir string
+	cmd := &cobra.Command{
+		Use:   "export <KEY>",
+		Short: "Выгрузить задачу с подзадачами в дерево TASK.md",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			jc, _, err := jiraClientFromConfig()
+			if err != nil {
+				return err
+			}
+			if err := exporter.Export(jc, args[0], dir); err != nil {
+				return err
+			}
+			if jsonOut {
+				return printJSON(cmd, map[string]string{"key": args[0], "dir": dir})
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Done!")
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&dir, "dir", ".", "директория для экспорта")
+	return cmd
+}
+
+func newJiraStatusCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "status <KEY> <Статус>",
+		Short: "Перевести задачу в статус по имени",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			jc, _, err := jiraClientFromConfig()
+			if err != nil {
+				return err
+			}
+			if err := jc.SetStatus(args[0], args[1]); err != nil {
+				return err
+			}
+			if jsonOut {
+				return printJSON(cmd, map[string]string{"key": args[0], "status": args[1]})
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%s → %s\n", args[0], args[1])
+			return nil
+		},
+	}
+}
+
+func newJiraSubtaskCmd() *cobra.Command {
+	var desc string
+	cmd := &cobra.Command{
+		Use:   "subtask <PARENT> <Заголовок>",
+		Short: "Создать подзадачу",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			jc, sec, err := jiraClientFromConfig()
+			if err != nil {
+				return err
+			}
+			projectKey := strings.SplitN(args[0], "-", 2)[0]
+			newKey, err := jc.CreateSubtask(args[0], projectKey, sec.SubtaskType(), args[1], desc)
+			if err != nil {
+				return err
+			}
+			if jsonOut {
+				return printJSON(cmd, map[string]string{"key": newKey})
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Created %s\n", newKey)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&desc, "desc", "", "описание подзадачи")
+	return cmd
+}
+
+func newJiraAssignCmd() *cobra.Command {
+	var me bool
+	cmd := &cobra.Command{
+		Use:   "assign <KEY> --me",
+		Short: "Взять задачу на себя",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !me {
+				return fmt.Errorf("поддерживается только --me")
+			}
+			jc, _, err := jiraClientFromConfig()
+			if err != nil {
+				return err
+			}
+			user, err := jc.AssignMe(args[0])
+			if err != nil {
+				return err
+			}
+			name := user.DisplayName
+			if name == "" {
+				name = user.Name
+			}
+			if jsonOut {
+				return printJSON(cmd, map[string]string{"key": args[0], "assignee": name})
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%s assigned to %s\n", args[0], name)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&me, "me", false, "назначить на себя")
+	return cmd
+}
+
+type sprintIssueJSON struct {
+	Key      string `json:"key"`
+	Summary  string `json:"summary"`
+	Status   string `json:"status"`
+	Assignee string `json:"assignee,omitempty"`
+}
+
+func newJiraSprintCmd() *cobra.Command {
+	var open bool
+	var board int
+	cmd := &cobra.Command{
+		Use:   "sprint [PROJECT]",
+		Short: "Задачи активного спринта проекта или доски",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if board == 0 && len(args) == 0 {
+				return fmt.Errorf("укажи проект аргументом или доску через --board")
+			}
+			jc, _, err := jiraClientFromConfig()
+			if err != nil {
+				return err
+			}
+			var (
+				issues []jira.SprintIssue
+				scope  string
+			)
+			if board != 0 {
+				issues, err = jc.BoardActiveSprintIssues(board, open)
+				scope = fmt.Sprintf("board %d", board)
+			} else {
+				issues, err = jc.ActiveSprintIssues(args[0], open)
+				scope = args[0]
+			}
+			if err != nil {
+				return err
+			}
+			if jsonOut {
+				out := struct {
+					Scope  string            `json:"scope"`
+					Open   bool              `json:"open"`
+					Issues []sprintIssueJSON `json:"issues"`
+				}{Scope: scope, Open: open, Issues: []sprintIssueJSON{}}
+				for _, it := range issues {
+					out.Issues = append(out.Issues, sprintIssueJSON{Key: it.Key, Summary: it.Summary, Status: it.Status, Assignee: it.Assignee})
+				}
+				return printJSON(cmd, out)
+			}
+			w := cmd.OutOrStdout()
+			label := "активный спринт"
+			if open {
+				label = "активный спринт (незавершённые)"
+			}
+			fmt.Fprintf(w, "%s — %s: %d\n", scope, label, len(issues))
+			for _, it := range issues {
+				assignee := it.Assignee
+				if assignee == "" {
+					assignee = "-"
+				}
+				fmt.Fprintf(w, "%-16s %-16s %-22s %s\n", it.Key, "["+it.Status+"]", assignee, it.Summary)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&open, "open", false, "только незавершённые (statusCategory != Done)")
+	cmd.Flags().IntVar(&board, "board", 0, "ID доски (Agile API)")
+	return cmd
 }
