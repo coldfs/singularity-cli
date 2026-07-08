@@ -3,8 +3,8 @@ package viewer
 import (
 	"fmt"
 	"io"
-	"singularity-cli/internal/jira/converter"
 	"singularity-cli/internal/jira"
+	"singularity-cli/internal/jira/converter"
 	"strings"
 	"time"
 )

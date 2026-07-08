@@ -78,19 +78,19 @@ func WikiToMarkdown(wiki string) string {
 }
 
 var (
-	reCodeStart    = regexp.MustCompile(`^\{code(?::([a-zA-Z0-9_+-]*))?(?:\|[^}]*)?\}$`)
-	reCodeEnd      = regexp.MustCompile(`^\{code\}$`)
+	reCodeStart     = regexp.MustCompile(`^\{code(?::([a-zA-Z0-9_+-]*))?(?:\|[^}]*)?\}$`)
+	reCodeEnd       = regexp.MustCompile(`^\{code\}$`)
 	reNoformatStart = regexp.MustCompile(`^\{noformat\}$`)
 	reNoformatEnd   = regexp.MustCompile(`^\{noformat\}$`)
-	reQuoteStart   = regexp.MustCompile(`^\{quote\}$`)
-	reQuoteEnd     = regexp.MustCompile(`^\{quote\}$`)
+	reQuoteStart    = regexp.MustCompile(`^\{quote\}$`)
+	reQuoteEnd      = regexp.MustCompile(`^\{quote\}$`)
 
-	reHeading      = regexp.MustCompile(`^h([1-6])\.\s+(.*)$`)
-	reUnordered    = regexp.MustCompile(`^(\*+)\s+(.*)$`)
-	reOrdered      = regexp.MustCompile(`^(#+)\s+(.*)$`)
-	reHorizontal   = regexp.MustCompile(`^----$`)
-	reBlockquote   = regexp.MustCompile(`^bq\.\s+(.*)$`)
-	reTableHeader  = regexp.MustCompile(`^\|\|.+\|\|\s*$`)
+	reHeading     = regexp.MustCompile(`^h([1-6])\.\s+(.*)$`)
+	reUnordered   = regexp.MustCompile(`^(\*+)\s+(.*)$`)
+	reOrdered     = regexp.MustCompile(`^(#+)\s+(.*)$`)
+	reHorizontal  = regexp.MustCompile(`^----$`)
+	reBlockquote  = regexp.MustCompile(`^bq\.\s+(.*)$`)
+	reTableHeader = regexp.MustCompile(`^\|\|.+\|\|\s*$`)
 
 	// Inline patterns
 	reBold          = regexp.MustCompile(`\*(\S[^*]*?\S|\S)\*`)

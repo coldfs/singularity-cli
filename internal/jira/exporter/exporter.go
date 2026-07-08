@@ -2,10 +2,10 @@ package exporter
 
 import (
 	"fmt"
-	"singularity-cli/internal/jira/converter"
-	"singularity-cli/internal/jira"
 	"os"
 	"path/filepath"
+	"singularity-cli/internal/jira"
+	"singularity-cli/internal/jira/converter"
 	"strings"
 	"time"
 )
