@@ -92,11 +92,17 @@ func Save(cfg *Config) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
+	if err := os.Chmod(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p, data, 0o600)
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(p, 0o600)
 }
 
 func (c *Config) ensureJira() *Jira {

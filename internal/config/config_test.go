@@ -41,6 +41,13 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	if perm := info.Mode().Perm(); perm != 0o600 {
 		t.Errorf("expected 0600 perms, got %o", perm)
 	}
+	dirInfo, err := os.Stat(filepath.Dir(p))
+	if err != nil {
+		t.Fatalf("stat dir: %v", err)
+	}
+	if dirPerm := dirInfo.Mode().Perm(); dirPerm != 0o700 {
+		t.Errorf("expected 0700 dir perms, got %o", dirPerm)
+	}
 	out, err := Load()
 	if err != nil {
 		t.Fatalf("load: %v", err)
@@ -66,6 +73,7 @@ func TestApplyEnvOverridesAndCreatesSections(t *testing.T) {
 	t.Setenv("SINGULARITY_JIRA_URL", "https://env.jira")
 	t.Setenv("SINGULARITY_JIRA_TOKEN", "envjt")
 	t.Setenv("SINGULARITY_MM_TOKEN", "envmt")
+	t.Setenv("SINGULARITY_QA_BASE_URL", "https://env.qa")
 	t.Setenv("SINGULARITY_QA_USERNAME", "envu")
 	t.Setenv("SINGULARITY_QA_PASSWORD", "envp")
 	t.Setenv("SINGULARITY_QA_SERVER", "y777")
@@ -80,7 +88,24 @@ func TestApplyEnvOverridesAndCreatesSections(t *testing.T) {
 	if cfg.MM == nil || cfg.MM.Token != "envmt" {
 		t.Errorf("mm env not applied: %+v", cfg.MM)
 	}
-	if cfg.QA == nil || cfg.QA.Username != "envu" || cfg.QA.DefaultServer != "y777" {
+	if cfg.QA == nil || cfg.QA.BaseURL != "https://env.qa" || cfg.QA.Username != "envu" || cfg.QA.DefaultServer != "y777" {
 		t.Errorf("qa env not applied: %+v", cfg.QA)
+	}
+}
+
+func TestSaveReenforcesPermissions(t *testing.T) {
+	p := tempConfig(t)
+	if err := os.WriteFile(p, []byte("{}"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if err := Save(&Config{}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	info, err := os.Stat(p)
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Errorf("expected 0600 perms after save, got %o", perm)
 	}
 }
