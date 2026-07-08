@@ -144,6 +144,37 @@ func TestJiraSprintBoard(t *testing.T) {
 	}
 }
 
+func TestJiraSprintBoardJSON(t *testing.T) {
+	fakeJiraFull(t)
+	out, _, err := runCLI(t, "--json", "jira", "sprint", "--board", "5")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var got struct {
+		Scope  string `json:"scope"`
+		Open   bool   `json:"open"`
+		Issues []struct {
+			Key      string `json:"key"`
+			Assignee string `json:"assignee"`
+		} `json:"issues"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("invalid json: %v\n%s", err, out)
+	}
+	if got.Scope != "board 5" {
+		t.Errorf("expected scope 'board 5', got %q", got.Scope)
+	}
+	if len(got.Issues) != 1 {
+		t.Errorf("expected 1 issue, got %d", len(got.Issues))
+	}
+	if len(got.Issues) > 0 && got.Issues[0].Key != "PROJ-9" {
+		t.Errorf("expected issue key PROJ-9, got %q", got.Issues[0].Key)
+	}
+	if !strings.Contains(out, `"assignee"`) {
+		t.Errorf("raw JSON output must contain \"assignee\" key even when empty, got: %s", out)
+	}
+}
+
 func TestJiraExport(t *testing.T) {
 	fakeJiraFull(t)
 	dir := t.TempDir()

@@ -266,7 +266,7 @@ type sprintIssueJSON struct {
 	Key      string `json:"key"`
 	Summary  string `json:"summary"`
 	Status   string `json:"status"`
-	Assignee string `json:"assignee,omitempty"`
+	Assignee string `json:"assignee"`
 }
 
 func newJiraSprintCmd() *cobra.Command {
