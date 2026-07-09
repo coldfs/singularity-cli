@@ -53,7 +53,7 @@ func prompt(cmd *cobra.Command, r *bufio.Reader, label, def string) (string, err
 }
 
 // ensureScheme добавляет https:// к URL без схемы: пользователи вводят
-// голый хост (jira.skyeng.link), а клиенту нужен полный base URL.
+// голый хост (jira.example.com), а клиенту нужен полный base URL.
 func ensureScheme(url string) string {
 	if url == "" || strings.Contains(url, "://") {
 		return url
@@ -68,7 +68,7 @@ func setupJira(cmd *cobra.Command, cfg *config.Config) error {
 		prev = &config.Jira{}
 	}
 	fmt.Fprintln(cmd.ErrOrStderr(), "— Jira —")
-	url, err := prompt(cmd, r, "Jira URL (например https://jira.skyeng.link)", prev.URL)
+	url, err := prompt(cmd, r, "Jira URL (например https://jira.example.com)", prev.URL)
 	if err != nil {
 		return err
 	}

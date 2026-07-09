@@ -99,7 +99,7 @@ func TestInitConfiguresAllServices(t *testing.T) {
 func TestAuthJiraAddsSchemeWhenMissing(t *testing.T) {
 	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
-	_, errOut, err := runCLIWithStdin(t, "jira.skyeng.link\nsecret-token\n", "auth", "jira")
+	_, errOut, err := runCLIWithStdin(t, "jira.example.com\nsecret-token\n", "auth", "jira")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestAuthJiraAddsSchemeWhenMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Jira == nil || cfg.Jira.URL != "https://jira.skyeng.link" {
+	if cfg.Jira == nil || cfg.Jira.URL != "https://jira.example.com" {
 		t.Errorf("URL without scheme must get https:// prefix, got %+v", cfg.Jira)
 	}
 	if !strings.Contains(errOut, "https://") {
