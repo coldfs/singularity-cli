@@ -53,3 +53,23 @@ For multi-step tasks, state a brief plan:
 ```
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+
+## 5. This Repository
+
+**Что это:** singularity-cli — Go-CLI для рабочего окружения (Jira, Mattermost, QA-panel), один бинарник, cobra. Доменные термины — в [CONTEXT.md](CONTEXT.md).
+
+**Структура:**
+- `cmd/` — cobra-команды, по файлу на сервис (`jira.go`, `mm.go`, `qa.go`) + `auth.go`/`setup.go` (настройка), `service.go` (общие хелперы), `root.go`
+- `internal/jira`, `internal/mm`, `internal/qa` — HTTP-клиенты сервисов и их чистая логика
+- `internal/config` — единый конфиг (секции по сервисам, env-переопределения `SINGULARITY_*`)
+
+**Проверка:**
+```bash
+go test ./...            # тесты НЕ ходят в сеть — внешние API подменяются httptest-фейками
+gofmt -l . && go vet ./...   # перед коммитом
+```
+
+**Тестовая конвенция (важно):**
+- Единый шов: команда целиком через хелпер `runCLI` (аргументы → stdout/stderr/ошибка) против `httptest`-фейка сервиса (`fakeJira`/`fakeMM`/`fakeQA` в `cmd/*_test.go`)
+- Каждый тест начинается с `clearServiceEnv(t)` и `t.Setenv("SINGULARITY_CONFIG", <temp>)` — иначе тест утечёт в реальный конфиг или env-переменные разработчика
+- Unit-тесты — только у чистых функций без ввода-вывода (конвертеры, форматтеры); новую логику тестируй через шов
