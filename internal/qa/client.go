@@ -107,9 +107,62 @@ func (c *Client) do(method, path string, body any) ([]byte, error) {
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var errBody struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(data, &errBody) == nil && errBody.Message != "" {
+			return nil, fmt.Errorf("QA-panel %s %s: HTTP %d: %s", method, path, resp.StatusCode, errBody.Message)
+		}
 		return nil, fmt.Errorf("QA-panel %s %s: HTTP %d", method, path, resp.StatusCode)
 	}
 	return data, nil
+}
+
+type DeployProject struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	SkydeployID string `json:"skydeployId"`
+}
+
+func (c *Client) Projects() ([]DeployProject, error) {
+	data, err := c.do(http.MethodGet, "/deploy/projects", nil)
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Projects []DeployProject `json:"projects"`
+	}
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, fmt.Errorf("проекты деплоя: некорректный ответ: %w", err)
+	}
+	return resp.Projects, nil
+}
+
+type Job struct {
+	ProjectName string         `json:"projectName"`
+	Status      string         `json:"status"`
+	BuildURL    string         `json:"buildUrl"`
+	BuildNumber int            `json:"buildNumber"`
+	Parameters  map[string]any `json:"parameters"`
+}
+
+// Branch — ветка джобы из параметров пайплайна.
+func (j Job) Branch() string {
+	s, _ := j.Parameters["BRANCH_NAME"].(string)
+	return s
+}
+
+// Jobs возвращает джобы Тестового сервера, свежие первыми.
+func (c *Client) Jobs(server string) ([]Job, error) {
+	data, err := c.do(http.MethodGet, "/server/"+server+"/jobs", nil)
+	if err != nil {
+		return nil, err
+	}
+	var jobs []Job
+	if err := json.Unmarshal(data, &jobs); err != nil {
+		return nil, fmt.Errorf("джобы сервера %s: некорректный ответ: %w", server, err)
+	}
+	return jobs, nil
 }
 
 func (c *Client) ServerStatus(name string) (*ServerStatus, error) {
@@ -134,6 +187,85 @@ func (c *Client) Stop(name string) error {
 	_, err := c.do(http.MethodPost, "/server/"+name+"/change-state",
 		map[string]any{"state": "stop"})
 	return err
+}
+
+// RunJob запускает деплой ветки Проекта деплоя на Тестовый сервер.
+// Запуск асинхронный: ответ не содержит buildUrl, джобу ищет FindJob.
+func (c *Client) RunJob(serverID, projectID int, branch, envName string, debug bool) error {
+	_, err := c.do(http.MethodPost, "/job/run", map[string]any{
+		"serverId":   serverID,
+		"project":    projectID,
+		"branchName": branch,
+		"envName":    envName,
+		"debug":      debug,
+	})
+	return err
+}
+
+// activeJobStatuses — статусы ещё не завершившейся джобы.
+var activeJobStatuses = map[string]bool{
+	"in_process": true, "pending": true, "running": true, "queued": true,
+}
+
+// FindJob опрашивает список джоб сервера, пока свежезапущенная джоба
+// (совпадение по имени проекта, ветке и активному статусу) не появится.
+func (c *Client) FindJob(server, jobName, branch string, attempts int, delay time.Duration) (*Job, error) {
+	for i := 0; i < attempts; i++ {
+		if i > 0 {
+			time.Sleep(delay)
+		}
+		jobs, err := c.Jobs(server)
+		if err != nil {
+			return nil, err
+		}
+		for _, j := range jobs {
+			if j.ProjectName == jobName && j.Branch() == branch && activeJobStatuses[j.Status] {
+				return &j, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("джоба %s (%s) не появилась в списке джоб сервера %s", jobName, branch, server)
+}
+
+// terminalJobStatus сводит статус джобы к терминальному исходу:
+// "success"/"failed"; done=false — джоба ещё идёт.
+func terminalJobStatus(status string) (result string, done bool) {
+	switch status {
+	case "success":
+		return "success", true
+	case "failure", "failed", "canceled", "cancelled":
+		return "failed", true
+	}
+	return "", false
+}
+
+// WaitJob опрашивает джобу по buildUrl до терминального статуса.
+// onPoll вызывается после каждого опроса (прогресс для пользователя).
+func (c *Client) WaitJob(server, buildURL string, interval, timeout time.Duration, onPoll func(status string)) (string, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		jobs, err := c.Jobs(server)
+		if err != nil {
+			return "", err
+		}
+		status := ""
+		for _, j := range jobs {
+			if j.BuildURL == buildURL {
+				status = j.Status
+				break
+			}
+		}
+		if onPoll != nil {
+			onPoll(status)
+		}
+		if result, done := terminalJobStatus(status); done {
+			return result, nil
+		}
+		if time.Now().After(deadline) {
+			return "", fmt.Errorf("таймаут ожидания джобы %s (последний статус: %s)", buildURL, status)
+		}
+		time.Sleep(interval)
+	}
 }
 
 func (c *Client) Recreate(serverID int) error {
