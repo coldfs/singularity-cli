@@ -96,6 +96,38 @@ func TestInitConfiguresAllServices(t *testing.T) {
 	}
 }
 
+func TestAuthJiraAddsSchemeWhenMissing(t *testing.T) {
+	clearServiceEnv(t)
+	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	_, errOut, err := runCLIWithStdin(t, "jira.skyeng.link\nsecret-token\n", "auth", "jira")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Jira == nil || cfg.Jira.URL != "https://jira.skyeng.link" {
+		t.Errorf("URL without scheme must get https:// prefix, got %+v", cfg.Jira)
+	}
+	if !strings.Contains(errOut, "https://") {
+		t.Errorf("prompt must show an URL example with scheme, got: %s", errOut)
+	}
+}
+
+func TestAuthJiraKeepsExplicitScheme(t *testing.T) {
+	clearServiceEnv(t)
+	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	_, _, err := runCLIWithStdin(t, "http://jira.internal:8080\ntok\n", "auth", "jira")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	cfg, _ := config.Load()
+	if cfg.Jira == nil || cfg.Jira.URL != "http://jira.internal:8080" {
+		t.Errorf("explicit scheme must be kept as-is, got %+v", cfg.Jira)
+	}
+}
+
 func TestAuthPreservesOtherSections(t *testing.T) {
 	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))

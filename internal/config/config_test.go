@@ -13,6 +13,20 @@ func tempConfig(t *testing.T) string {
 	return p
 }
 
+func TestPathDefaultsToDotConfigOnAllOSes(t *testing.T) {
+	t.Setenv("SINGULARITY_CONFIG", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	p, err := Path()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := filepath.Join(home, ".config", "singularity-cli", "config.json")
+	if p != want {
+		t.Errorf("Path() = %q, want %q", p, want)
+	}
+}
+
 func TestLoadMissingFileGivesEmptyConfig(t *testing.T) {
 	tempConfig(t)
 	cfg, err := Load()

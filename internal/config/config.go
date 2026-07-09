@@ -58,11 +58,13 @@ func Path() (string, error) {
 	if p := os.Getenv("SINGULARITY_CONFIG"); p != "" {
 		return p, nil
 	}
-	dir, err := os.UserConfigDir()
+	// Осознанно ~/.config на всех ОС (включая macOS, где os.UserConfigDir
+	// вернул бы ~/Library/Application Support): единый предсказуемый путь.
+	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("не удалось определить директорию конфигов: %w", err)
+		return "", fmt.Errorf("не удалось определить домашнюю директорию: %w", err)
 	}
-	return filepath.Join(dir, "singularity-cli", "config.json"), nil
+	return filepath.Join(home, ".config", "singularity-cli", "config.json"), nil
 }
 
 func Load() (*Config, error) {
