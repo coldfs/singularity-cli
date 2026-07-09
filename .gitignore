@@ -1,1 +1,7 @@
 /singularity-cli
+
+# локальная обвязка агентов — не для репозитория
+.agents/
+.claude
+skills-lock.json
+.superpowers/
