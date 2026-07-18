@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 )
 
 type Thread struct {
@@ -27,6 +28,11 @@ type User struct {
 	Username  string `json:"username"`
 	FirstName string `json:"first_name"`
 	LastName  string `json:"last_name"`
+}
+
+type Channel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type Client struct {
@@ -100,6 +106,33 @@ func (c *Client) GetUsersByIDs(ids []string) ([]User, error) {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
 	return users, nil
+}
+
+func (c *Client) GetChannelByName(teamName, channelName string) (*Channel, error) {
+	url := fmt.Sprintf("%s/api/v4/teams/name/%s/channels/name/%s",
+		c.serverURL, neturl.PathEscape(teamName), neturl.PathEscape(channelName))
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("API error %d: %s", resp.StatusCode, string(body))
+	}
+
+	var channel Channel
+	if err := json.NewDecoder(resp.Body).Decode(&channel); err != nil {
+		return nil, fmt.Errorf("failed to decode response: %w", err)
+	}
+	return &channel, nil
 }
 
 func (c *Client) CreatePost(channelID, rootID, message string) (*Post, error) {

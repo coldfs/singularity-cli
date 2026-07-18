@@ -47,12 +47,12 @@ func TestAuthJiraWritesConfig(t *testing.T) {
 func TestAuthMMWritesConfig(t *testing.T) {
 	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
-	_, _, err := runCLIWithStdin(t, "mm-bot-token\n", "auth", "mm")
+	_, _, err := runCLIWithStdin(t, "mm-bot-token\nmm.example.com/myteam\n", "auth", "mm")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	cfg, _ := config.Load()
-	if cfg.MM == nil || cfg.MM.Token != "mm-bot-token" {
+	if cfg.MM == nil || cfg.MM.Token != "mm-bot-token" || cfg.MM.TeamURL != "https://mm.example.com/myteam" {
 		t.Errorf("mm config not saved: %+v", cfg.MM)
 	}
 }
@@ -85,7 +85,7 @@ func TestAuthUnknownService(t *testing.T) {
 func TestInitConfiguresAllServices(t *testing.T) {
 	clearServiceEnv(t)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
-	stdin := "https://jira.example.com\njt\nmt\nqu\nqp\ny234\n"
+	stdin := "https://jira.example.com\njt\nmt\n\nqu\nqp\ny234\n"
 	_, _, err := runCLIWithStdin(t, stdin, "init")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

@@ -42,7 +42,7 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	p := tempConfig(t)
 	in := &Config{
 		Jira: &Jira{URL: "https://jira.example.com", Token: "jt", Fields: map[string]string{"acceptance_criteria": "customfield_1"}},
-		MM:   &MM{Token: "mt"},
+		MM:   &MM{Token: "mt", TeamURL: "https://mm.example.com/myteam"},
 		QA:   &QA{BaseURL: DefaultQABaseURL, Username: "u", Password: "p", DefaultServer: "y234"},
 	}
 	if err := Save(in); err != nil {
@@ -67,7 +67,7 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	if out.Jira.URL != in.Jira.URL || out.Jira.Field("acceptance_criteria") != "customfield_1" ||
-		out.MM.Token != "mt" || out.QA.DefaultServer != "y234" {
+		out.MM.Token != "mt" || out.MM.TeamURL != "https://mm.example.com/myteam" || out.QA.DefaultServer != "y234" {
 		t.Errorf("roundtrip mismatch: %+v", out)
 	}
 }
@@ -87,6 +87,7 @@ func TestApplyEnvOverridesAndCreatesSections(t *testing.T) {
 	t.Setenv("SINGULARITY_JIRA_URL", "https://env.jira")
 	t.Setenv("SINGULARITY_JIRA_TOKEN", "envjt")
 	t.Setenv("SINGULARITY_MM_TOKEN", "envmt")
+	t.Setenv("SINGULARITY_MM_TEAM_URL", "https://env.mm/team")
 	t.Setenv("SINGULARITY_QA_BASE_URL", "https://env.qa")
 	t.Setenv("SINGULARITY_QA_USERNAME", "envu")
 	t.Setenv("SINGULARITY_QA_PASSWORD", "envp")
@@ -99,7 +100,7 @@ func TestApplyEnvOverridesAndCreatesSections(t *testing.T) {
 	if cfg.Jira == nil || cfg.Jira.URL != "https://env.jira" || cfg.Jira.Token != "envjt" {
 		t.Errorf("jira env not applied: %+v", cfg.Jira)
 	}
-	if cfg.MM == nil || cfg.MM.Token != "envmt" {
+	if cfg.MM == nil || cfg.MM.Token != "envmt" || cfg.MM.TeamURL != "https://env.mm/team" {
 		t.Errorf("mm env not applied: %+v", cfg.MM)
 	}
 	if cfg.QA == nil || cfg.QA.BaseURL != "https://env.qa" || cfg.QA.Username != "envu" || cfg.QA.DefaultServer != "y777" {

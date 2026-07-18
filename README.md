@@ -66,12 +66,17 @@ singularity-cli jira sprint PROJ --open
 | `get <permalink> [-o <файл>]` | Прочитать тред как Markdown (с именами авторов) |
 | `watch <permalink> [--interval <сек>] [--ignore-author <username>] [--format json\|text]` | Наблюдать за тредом и стримить события |
 | `reply <permalink> -m "<текст>"` | Ответить в тред |
+| `post <канал> -m "<текст>"` | Опубликовать пост в канал; печатает пермалинк созданного поста |
 
 ```bash
 singularity-cli mm get https://mm.example.com/team/pl/abc123
 singularity-cli mm reply https://mm.example.com/team/pl/abc123 -m "готово"
 singularity-cli mm watch https://mm.example.com/team/pl/abc123 --ignore-author mybot
+singularity-cli mm post https://mm.example.com/myteam/channels/town-square -m "отчёт готов"
+singularity-cli mm post town-square -m "отчёт готов"   # имя канала + team_url из конфига
 ```
+
+`post` принимает канал двумя способами: полным URL канала или голым именем — тогда сервер и team берутся из `team_url` в конфиге (нет в конфиге — CLI спросит и запомнит; без TTY вернёт ошибку с подсказкой). Напечатанный пермалинк сразу пригоден для `mm get` / `mm watch` / `mm reply`.
 
 `watch` по умолчанию пишет line-delimited JSON (по событию на строку) — удобно скармливать агенту через `tail -F`; `--format text` даёт человекочитаемый режим. Типы событий:
 
@@ -148,7 +153,8 @@ Exit-код: `0` — успех, `1` — ошибка. Ошибки — чело
     "subtask_issue_type": "Sub-task"
   },
   "mm": {
-    "token": "<bot token>"
+    "token": "<bot token>",
+    "team_url": "https://mm.example.com/myteam"
   },
   "qa": {
     "base_url": "https://qa-panel.example.com/api/v1",
@@ -167,7 +173,7 @@ Env-переменные перекрывают файл (удобно для CI
 |---|---|
 | `SINGULARITY_CONFIG` | путь к конфиг-файлу |
 | `SINGULARITY_JIRA_URL`, `SINGULARITY_JIRA_TOKEN` | Jira |
-| `SINGULARITY_MM_TOKEN` | Mattermost |
+| `SINGULARITY_MM_TOKEN`, `SINGULARITY_MM_TEAM_URL` | Mattermost |
 | `SINGULARITY_QA_BASE_URL`, `SINGULARITY_QA_USERNAME`, `SINGULARITY_QA_PASSWORD`, `SINGULARITY_QA_SERVER` | QA-panel |
 
 ⚠️ Секреты (токены и пароль QA-panel) хранятся в конфиге открытым текстом — файл защищён правами `0600`, но учитывай это при бэкапах. Это осознанное решение ради неинтерактивной работы агентов (см. `docs/adr/0003`).

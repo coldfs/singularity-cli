@@ -29,6 +29,9 @@ func fakeMM(t *testing.T) (*httptest.Server, *[]string) {
 	mux.HandleFunc("POST /api/v4/users/ids", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`[{"id":"u1","username":"sergey"},{"id":"u2","username":"bot"}]`))
 	})
+	mux.HandleFunc("GET /api/v4/teams/name/{team}/channels/name/{name}", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":"ch1","name":"` + r.PathValue("name") + `"}`))
+	})
 	mux.HandleFunc("POST /api/v4/posts", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		created = append(created, string(b))

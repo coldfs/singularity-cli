@@ -92,7 +92,11 @@ func setupMM(cmd *cobra.Command, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	cfg.MM = &config.MM{Token: token}
+	teamURL, err := prompt(cmd, r, "Адрес team для 'mm post <имя канала>' (опционально, например https://mm.example.com/myteam)", prev.TeamURL)
+	if err != nil {
+		return err
+	}
+	cfg.MM = &config.MM{Token: token, TeamURL: ensureScheme(teamURL)}
 	return nil
 }
 

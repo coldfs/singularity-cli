@@ -37,6 +37,9 @@ func (j *Jira) Field(name string) string {
 
 type MM struct {
 	Token string `json:"token"`
+	// TeamURL — дефолтный Адрес team (сервер + имя team,
+	// например https://mm.example.com/myteam) для голых имён каналов.
+	TeamURL string `json:"team_url,omitempty"`
 }
 
 type QA struct {
@@ -140,6 +143,9 @@ func (c *Config) ApplyEnv() {
 	}
 	if v := os.Getenv("SINGULARITY_MM_TOKEN"); v != "" {
 		c.ensureMM().Token = v
+	}
+	if v := os.Getenv("SINGULARITY_MM_TEAM_URL"); v != "" {
+		c.ensureMM().TeamURL = v
 	}
 	if v := os.Getenv("SINGULARITY_QA_BASE_URL"); v != "" {
 		c.ensureQA().BaseURL = v

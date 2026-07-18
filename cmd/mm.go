@@ -13,15 +13,17 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
+	"singularity-cli/internal/config"
 	"singularity-cli/internal/mm/client"
 	"singularity-cli/internal/mm/formatter"
 	"singularity-cli/internal/mm/watch"
 )
 
 func newMMCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "mm", Short: "Треды Mattermost"}
-	cmd.AddCommand(newMMGetCmd(), newMMWatchCmd(), newMMReplyCmd())
+	cmd := &cobra.Command{Use: "mm", Short: "Треды и посты Mattermost"}
+	cmd.AddCommand(newMMGetCmd(), newMMWatchCmd(), newMMReplyCmd(), newMMPostCmd())
 	return cmd
 }
 
@@ -57,6 +59,72 @@ func parseThreadURL(raw string) (serverURL, postID string, err error) {
 		return "", "", fmt.Errorf("could not extract post ID from URL: %s", raw)
 	}
 	return serverURL, postID, nil
+}
+
+// parseChannelURL разбирает URL канала вида
+// https://mm.example.com/<team>/channels/<channel>.
+func parseChannelURL(raw string) (serverURL, team, channel string, err error) {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "", "", "", fmt.Errorf("invalid URL: %w", err)
+	}
+	segs := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(segs) != 3 || segs[1] != "channels" || segs[0] == "" || segs[2] == "" {
+		return "", "", "", fmt.Errorf("не URL канала (ожидается https://server/team/channels/name): %s", raw)
+	}
+	return parsed.Scheme + "://" + parsed.Host, segs[0], segs[2], nil
+}
+
+// parseTeamURL разбирает Адрес team вида https://mm.example.com/<team>.
+func parseTeamURL(raw string) (serverURL, team string, err error) {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid URL: %w", err)
+	}
+	team = strings.Trim(parsed.Path, "/")
+	if team == "" || strings.Contains(team, "/") {
+		return "", "", fmt.Errorf("не Адрес team (ожидается https://server/team): %s", raw)
+	}
+	return parsed.Scheme + "://" + parsed.Host, team, nil
+}
+
+// mmTeamURL возвращает дефолтный Адрес team: из конфига, а при его отсутствии
+// в TTY-сеансе — спрашивает и запоминает (по образцу maybeInteractiveSetup).
+func mmTeamURL(cmd *cobra.Command) (serverURL, team string, err error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return "", "", err
+	}
+	raw := ""
+	if cfg.MM != nil {
+		raw = cfg.MM.TeamURL
+	}
+	if raw == "" {
+		if !term.IsTerminal(int(os.Stdin.Fd())) {
+			return "", "", fmt.Errorf("Адрес team не настроен: укажи URL канала целиком или запусти 'singularity-cli auth mm'")
+		}
+		raw, err = prompt(cmd, cmdStdin(cmd), "Адрес team (например https://mm.example.com/myteam)", "")
+		if err != nil {
+			return "", "", err
+		}
+		raw = ensureScheme(raw)
+		if _, _, err := parseTeamURL(raw); err != nil {
+			return "", "", err
+		}
+		// Сохраняем в файл без env-наложений (env-значения не должны попадать в конфиг).
+		fileCfg, err := config.Load()
+		if err != nil {
+			return "", "", err
+		}
+		if fileCfg.MM == nil {
+			fileCfg.MM = &config.MM{}
+		}
+		fileCfg.MM.TeamURL = raw
+		if err := config.Save(fileCfg); err != nil {
+			return "", "", err
+		}
+	}
+	return parseTeamURL(raw)
 }
 
 func collectUserIDs(thread *client.Thread) []string {
@@ -241,6 +309,49 @@ func newMMReplyCmd() *cobra.Command {
 				return printJSON(cmd, map[string]string{"post_id": post.ID, "root_id": rootID})
 			}
 			fmt.Fprintf(cmd.ErrOrStderr(), "Posted reply %s to thread %s\n", post.ID, rootID)
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&message, "message", "m", "", "текст сообщения (обязателен)")
+	_ = cmd.MarkFlagRequired("message")
+	return cmd
+}
+
+func newMMPostCmd() *cobra.Command {
+	var message string
+	cmd := &cobra.Command{
+		Use:   "post <канал>",
+		Short: "Опубликовать пост в канал (URL канала или имя)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			token, err := mmToken(cmd)
+			if err != nil {
+				return err
+			}
+			var serverURL, team, channelName string
+			if strings.Contains(args[0], "://") {
+				serverURL, team, channelName, err = parseChannelURL(args[0])
+			} else {
+				channelName = args[0]
+				serverURL, team, err = mmTeamURL(cmd)
+			}
+			if err != nil {
+				return err
+			}
+			c := client.NewClient(serverURL, token)
+			channel, err := c.GetChannelByName(team, channelName)
+			if err != nil {
+				return fmt.Errorf("failed to resolve channel: %w", err)
+			}
+			post, err := c.CreatePost(channel.ID, "", message)
+			if err != nil {
+				return fmt.Errorf("failed to create post: %w", err)
+			}
+			permalink := serverURL + "/" + team + "/pl/" + post.ID
+			if jsonOut {
+				return printJSON(cmd, map[string]string{"post_id": post.ID, "channel_id": post.ChannelID, "permalink": permalink})
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), permalink)
 			return nil
 		},
 	}
