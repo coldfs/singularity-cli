@@ -7,7 +7,7 @@ import (
 )
 
 func TestMMDeleteOwn(t *testing.T) {
-	ts, _, deleted := fakeMM(t)
+	ts, _, deleted, _ := fakeMM(t)
 	_, errOut, err := runCLI(t, "mm", "delete", ts.URL+"/team/pl/root1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -21,7 +21,7 @@ func TestMMDeleteOwn(t *testing.T) {
 }
 
 func TestMMDeleteJSON(t *testing.T) {
-	ts, _, deleted := fakeMM(t)
+	ts, _, deleted, _ := fakeMM(t)
 	out, _, err := runCLI(t, "--json", "mm", "delete", ts.URL+"/team/pl/root1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -41,7 +41,7 @@ func TestMMDeleteJSON(t *testing.T) {
 }
 
 func TestMMDeleteForeign(t *testing.T) {
-	ts, _, deleted := fakeMM(t)
+	ts, _, deleted, _ := fakeMM(t)
 	_, _, err := runCLI(t, "mm", "delete", ts.URL+"/team/pl/reply1")
 	if err == nil || !strings.Contains(err.Error(), "чужой") {
 		t.Fatalf("expected foreign-post error, got: %v", err)
@@ -52,7 +52,7 @@ func TestMMDeleteForeign(t *testing.T) {
 }
 
 func TestMMDeleteAPIError(t *testing.T) {
-	ts, _, deleted := fakeMM(t)
+	ts, _, deleted, _ := fakeMM(t)
 	_, _, err := runCLI(t, "mm", "delete", ts.URL+"/team/pl/err1")
 	if err == nil || !strings.Contains(err.Error(), "500") {
 		t.Fatalf("expected API error, got: %v", err)

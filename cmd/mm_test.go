@@ -18,10 +18,20 @@ const mmThreadFixture = `{
   }
 }`
 
-func fakeMM(t *testing.T) (*httptest.Server, *[]string, *[]string) {
+const mmChannelFixture = `{
+  "order": ["r3", "rep1", "r2", "r1"],
+  "posts": {
+    "r1":   {"id": "r1", "create_at": 100, "user_id": "u1", "message": "старый корень", "root_id": "", "channel_id": "ch1"},
+    "r2":   {"id": "r2", "create_at": 300, "user_id": "u2", "message": "средний корень", "root_id": "", "channel_id": "ch1"},
+    "rep1": {"id": "rep1", "create_at": 400, "user_id": "u1", "message": "реплай в канале", "root_id": "r2", "channel_id": "ch1"},
+    "r3":   {"id": "r3", "create_at": 500, "user_id": "u1", "message": "свежий корень", "root_id": "", "channel_id": "ch1"}
+  }
+}`
+
+func fakeMM(t *testing.T) (*httptest.Server, *[]string, *[]string, *[]string) {
 	t.Helper()
 	clearServiceEnv(t)
-	var created, deleted []string
+	var created, deleted, reactions []string
 	posts := map[string]string{
 		"root1":  `{"id":"root1","create_at":100,"user_id":"u1","message":"Корневое сообщение","root_id":"","channel_id":"ch1"}`,
 		"reply1": `{"id":"reply1","create_at":200,"user_id":"u2","message":"Ответ в тред","root_id":"root1","channel_id":"ch1"}`,
@@ -50,11 +60,27 @@ func fakeMM(t *testing.T) (*httptest.Server, *[]string, *[]string) {
 		deleted = append(deleted, r.PathValue("id"))
 		w.Write([]byte(`{"status":"OK"}`))
 	})
+	mux.HandleFunc("POST /api/v4/reactions", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		reactions = append(reactions, string(b))
+		w.Write([]byte(`{"user_id":"u1","post_id":"root1","emoji_name":"fire"}`))
+	})
+	mux.HandleFunc("DELETE /api/v4/users/{uid}/posts/{pid}/reactions/{emoji}", func(w http.ResponseWriter, r *http.Request) {
+		reactions = append(reactions, "DELETE "+r.PathValue("uid")+"/"+r.PathValue("pid")+"/"+r.PathValue("emoji"))
+		w.Write([]byte(`{"status":"OK"}`))
+	})
 	mux.HandleFunc("POST /api/v4/users/ids", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`[{"id":"u1","username":"sergey"},{"id":"u2","username":"bot"}]`))
 	})
 	mux.HandleFunc("GET /api/v4/teams/name/{team}/channels/name/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("name") == "no-such-channel" {
+			http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+			return
+		}
 		w.Write([]byte(`{"id":"ch1","name":"` + r.PathValue("name") + `"}`))
+	})
+	mux.HandleFunc("GET /api/v4/channels/{id}/posts", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(mmChannelFixture))
 	})
 	mux.HandleFunc("POST /api/v4/posts", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -65,11 +91,11 @@ func fakeMM(t *testing.T) (*httptest.Server, *[]string, *[]string) {
 	t.Cleanup(ts.Close)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("SINGULARITY_MM_TOKEN", "mm-token")
-	return ts, &created, &deleted
+	return ts, &created, &deleted, &reactions
 }
 
 func TestMMGetHuman(t *testing.T) {
-	ts, _, _ := fakeMM(t)
+	ts, _, _, _ := fakeMM(t)
 	out, _, err := runCLI(t, "mm", "get", ts.URL+"/team/pl/root1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -82,7 +108,7 @@ func TestMMGetHuman(t *testing.T) {
 }
 
 func TestMMGetJSON(t *testing.T) {
-	ts, _, _ := fakeMM(t)
+	ts, _, _, _ := fakeMM(t)
 	out, _, err := runCLI(t, "--json", "mm", "get", ts.URL+"/team/pl/root1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -103,7 +129,7 @@ func TestMMGetJSON(t *testing.T) {
 }
 
 func TestMMReply(t *testing.T) {
-	ts, created, _ := fakeMM(t)
+	ts, created, _, _ := fakeMM(t)
 	_, errOut, err := runCLI(t, "mm", "reply", ts.URL+"/team/pl/reply1", "-m", "сделано")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

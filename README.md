@@ -64,15 +64,19 @@ singularity-cli jira sprint PROJ --open
 | Команда | Что делает |
 |---|---|
 | `get <permalink> [-o <файл>]` | Прочитать тред как Markdown (с именами авторов) |
-| `watch <permalink> [--interval <сек>] [--ignore-author <username>] [--format json\|text]` | Наблюдать за тредом и стримить события |
+| `get <канал> [-n <N>] [-o <файл>]` | Последние N (default 10) корневых постов канала с пермалинками их тредов |
+| `watch <url> [--interval <сек>] [--ignore-author <username>] [--format json\|text] [--history <N>]` | Наблюдать за тредом (пермалинк) или каналом (URL канала) и стримить события |
 | `reply <permalink> -m "<текст>"` | Ответить в тред |
 | `post <канал> -m "<текст>"` | Опубликовать пост в канал; печатает пермалинк созданного поста |
 | `delete <permalink>` | Удалить свой пост (чужой — ошибка ещё до запроса на удаление) |
+| `react <permalink> <emoji> [--remove]` | Поставить реакцию на пост (`fire` или `:fire:`); `--remove` снимает свою |
 
 ```bash
 singularity-cli mm get https://mm.example.com/team/pl/abc123
+singularity-cli mm get town-square -n 5     # последние 5 корневых постов канала
 singularity-cli mm reply https://mm.example.com/team/pl/abc123 -m "готово"
 singularity-cli mm delete https://mm.example.com/team/pl/abc123
+singularity-cli mm react https://mm.example.com/team/pl/abc123 :+1:
 singularity-cli mm watch https://mm.example.com/team/pl/abc123 --ignore-author mybot
 singularity-cli mm post https://mm.example.com/myteam/channels/town-square -m "отчёт готов"
 singularity-cli mm post town-square -m "отчёт готов"   # имя канала + team_url из конфига
@@ -90,7 +94,14 @@ singularity-cli mm post town-square -m "отчёт готов"   # имя кан
 - `error` — временная ошибка опроса (`detail`), наблюдение продолжается
 - `stopped` — корректное завершение по Ctrl-C/SIGTERM (`reason`)
 
-`--ignore-author` подавляет `new_reply` для собственных сообщений бота (защита от эха при связке watch + reply).
+`watch` с каналом (URL `…/channels/<имя>` или голое имя — тогда сервер и team берутся из `team_url` в конфиге, как у `post`) следит за **корневыми постами** канала: реплаи в тредах не эмитятся — за конкретным тредом следит тредовый режим. События аналогичные, но вместо `new_reply` — `new_post`, и в каждом событии есть `channel_id` и `permalink` поста (пригоден для `mm get`/`mm reply`). История при старте по умолчанию не выводится; `--history N` отдаст последние N корневых постов как `history`-события.
+
+```bash
+singularity-cli mm watch https://mm.example.com/myteam/channels/town-square --history 20
+singularity-cli mm watch town-square --history 1   # имя канала + team_url из конфига
+```
+
+`--ignore-author` подавляет `new_reply`/`new_post` для собственных сообщений бота (защита от эха при связке watch + reply/post).
 
 ### QA-panel — `singularity-cli qa …`
 

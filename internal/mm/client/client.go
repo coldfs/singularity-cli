@@ -148,6 +148,60 @@ func (c *Client) DeletePost(postID string) error {
 	return nil
 }
 
+func (c *Client) AddReaction(userID, postID, emojiName string) error {
+	url := fmt.Sprintf("%s/api/v4/reactions", c.serverURL)
+
+	body, err := json.Marshal(map[string]string{
+		"user_id":    userID,
+		"post_id":    postID,
+		"emoji_name": emojiName,
+	})
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 300 {
+		respBody, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("API error %d: %s", resp.StatusCode, string(respBody))
+	}
+	return nil
+}
+
+func (c *Client) DeleteReaction(userID, postID, emojiName string) error {
+	url := fmt.Sprintf("%s/api/v4/users/%s/posts/%s/reactions/%s",
+		c.serverURL, userID, postID, neturl.PathEscape(emojiName))
+	req, err := http.NewRequest(http.MethodDelete, url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("API error %d: %s", resp.StatusCode, string(body))
+	}
+	return nil
+}
+
 func (c *Client) GetUsersByIDs(ids []string) ([]User, error) {
 	url := fmt.Sprintf("%s/api/v4/users/ids", c.serverURL)
 
@@ -179,6 +233,34 @@ func (c *Client) GetUsersByIDs(ids []string) ([]User, error) {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
 	return users, nil
+}
+
+// GetChannelPosts возвращает свежую страницу постов канала (новые первыми),
+// в той же форме order+posts, что и тред.
+func (c *Client) GetChannelPosts(channelID string, perPage int) (*Thread, error) {
+	url := fmt.Sprintf("%s/api/v4/channels/%s/posts?page=0&per_page=%d", c.serverURL, channelID, perPage)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("API error %d: %s", resp.StatusCode, string(body))
+	}
+
+	var page Thread
+	if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
+		return nil, fmt.Errorf("failed to decode response: %w", err)
+	}
+	return &page, nil
 }
 
 func (c *Client) GetChannelByName(teamName, channelName string) (*Channel, error) {

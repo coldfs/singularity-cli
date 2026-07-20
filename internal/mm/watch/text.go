@@ -12,15 +12,21 @@ import (
 func formatText(e event) string {
 	switch e["type"] {
 	case "started":
-		line := fmt.Sprintf("▶ watching thread %s · every %ds · %d prior replies",
-			asString(e["root_id"]), asInt(e["interval_sec"]), asInt(e["baseline_reply_count"]))
+		var line string
+		if ch := asString(e["channel"]); ch != "" {
+			line = fmt.Sprintf("▶ watching channel %s · every %ds · %d history posts",
+				ch, asInt(e["interval_sec"]), asInt(e["history_count"]))
+		} else {
+			line = fmt.Sprintf("▶ watching thread %s · every %ds · %d prior replies",
+				asString(e["root_id"]), asInt(e["interval_sec"]), asInt(e["baseline_reply_count"]))
+		}
 		if muting := asString(e["ignoring_author"]); muting != "" {
 			line += " · muting @" + muting
 		}
 		return line + "\n\n"
 	case "history":
 		return formatPost("·", e, asBool(e["is_root"]))
-	case "new_reply":
+	case "new_reply", "new_post":
 		return formatPost("▸", e, false)
 	case "error":
 		return fmt.Sprintf("! error  %s\n\n", asString(e["detail"]))

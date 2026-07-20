@@ -39,6 +39,41 @@ func newReplyEvent(rootID, postID, author string, createAt int64, message, perma
 	}
 }
 
+func channelStartedEvent(channelID, channelName string, intervalSec, historyCount int, ignoreAuthor string) event {
+	return event{
+		"type":            "started",
+		"channel_id":      channelID,
+		"channel":         channelName,
+		"interval_sec":    intervalSec,
+		"history_count":   historyCount,
+		"ignoring_author": ignoreAuthor,
+	}
+}
+
+func channelHistoryEvent(channelID, postID, author string, createAt int64, message, permalink string) event {
+	return event{
+		"type":       "history",
+		"channel_id": channelID,
+		"post_id":    postID,
+		"author":     author,
+		"create_at":  createAt,
+		"message":    message,
+		"permalink":  permalink,
+	}
+}
+
+func newPostEvent(channelID, postID, author string, createAt int64, message, permalink string) event {
+	return event{
+		"type":       "new_post",
+		"channel_id": channelID,
+		"post_id":    postID,
+		"author":     author,
+		"create_at":  createAt,
+		"message":    message,
+		"permalink":  permalink,
+	}
+}
+
 func errorEvent(detail string) event {
 	return event{"type": "error", "detail": detail}
 }

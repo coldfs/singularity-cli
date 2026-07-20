@@ -112,18 +112,24 @@ type watcher struct {
 
 // resolver returns a cached user-id → username lookup backed by the Source.
 func (w *watcher) resolver() func(string) string {
+	return newResolver(w.usernames, w.src.GetUsersByIDs)
+}
+
+// newResolver returns a user-id → username lookup that caches successes in
+// cache and falls back to the raw id on failure.
+func newResolver(cache map[string]string, lookup func([]string) ([]client.User, error)) func(string) string {
 	return func(userID string) string {
-		if u, ok := w.usernames[userID]; ok {
+		if u, ok := cache[userID]; ok {
 			return u
 		}
-		users, err := w.src.GetUsersByIDs([]string{userID})
+		users, err := lookup([]string{userID})
 		if err != nil || len(users) == 0 || users[0].Username == "" {
 			// Do not cache a failed/empty lookup: it may be a transient
 			// error, so the next tick retries instead of permanently
 			// poisoning the display name to the raw id.
 			return userID
 		}
-		w.usernames[userID] = users[0].Username
+		cache[userID] = users[0].Username
 		return users[0].Username
 	}
 }

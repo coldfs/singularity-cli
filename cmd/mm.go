@@ -23,7 +23,7 @@ import (
 
 func newMMCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "mm", Short: "Треды и посты Mattermost"}
-	cmd.AddCommand(newMMGetCmd(), newMMWatchCmd(), newMMReplyCmd(), newMMPostCmd(), newMMDeleteCmd())
+	cmd.AddCommand(newMMGetCmd(), newMMWatchCmd(), newMMReplyCmd(), newMMPostCmd(), newMMDeleteCmd(), newMMReactCmd())
 	return cmd
 }
 
@@ -159,13 +159,110 @@ type mmPostJSON struct {
 	Message  string `json:"message"`
 }
 
+// writeOutput пишет готовый human-вывод в файл (-o) или в stdout.
+func writeOutput(cmd *cobra.Command, outputFile, output string) error {
+	if outputFile != "" {
+		if err := os.WriteFile(outputFile, []byte(output), 0o644); err != nil {
+			return fmt.Errorf("failed to write output file: %w", err)
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "Saved to %s\n", outputFile)
+		return nil
+	}
+	fmt.Fprint(cmd.OutOrStdout(), output)
+	return nil
+}
+
+type mmChannelPostJSON struct {
+	ID        string `json:"id"`
+	Author    string `json:"author"`
+	CreateAt  int64  `json:"create_at"`
+	Message   string `json:"message"`
+	Permalink string `json:"permalink"`
+}
+
 func newMMGetCmd() *cobra.Command {
 	var outputFile string
+	var limit int
 	cmd := &cobra.Command{
-		Use:   "get <url>",
-		Short: "Прочитать тред как Markdown",
+		Use:   "get <url|канал>",
+		Short: "Прочитать тред или последние посты канала как Markdown",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if limit <= 0 {
+				return fmt.Errorf("--limit должен быть положительным, получено %d", limit)
+			}
+			// Канальный режим: URL канала или голое имя (сервер и team — из
+			// team_url в конфиге, как в mm post). Иначе — тредовый пермалинк.
+			var serverURL, team, channelName string
+			if strings.Contains(args[0], "://") {
+				serverURL, team, channelName, _ = parseChannelURL(args[0])
+			} else {
+				var err error
+				channelName = args[0]
+				if serverURL, team, err = mmTeamURL(cmd); err != nil {
+					return err
+				}
+			}
+			if channelName != "" {
+				token, err := mmToken(cmd)
+				if err != nil {
+					return err
+				}
+				c := client.NewClient(serverURL, token)
+				channel, err := c.GetChannelByName(team, channelName)
+				if err != nil {
+					return fmt.Errorf("failed to resolve channel: %w", err)
+				}
+				perPage := 60
+				if limit > perPage {
+					perPage = limit
+				}
+				page, err := c.GetChannelPosts(channel.ID, perPage)
+				if err != nil {
+					return fmt.Errorf("failed to fetch channel posts: %w", err)
+				}
+				roots := formatter.LatestRoots(page, limit)
+				set := map[string]bool{}
+				for _, p := range roots {
+					set[p.UserID] = true
+				}
+				ids := make([]string, 0, len(set))
+				for id := range set {
+					ids = append(ids, id)
+				}
+				sort.Strings(ids)
+				users, err := c.GetUsersByIDs(ids)
+				if err != nil {
+					return fmt.Errorf("failed to fetch users: %w", err)
+				}
+				userMap := make(map[string]client.User, len(users))
+				for _, u := range users {
+					userMap[u.ID] = u
+				}
+				permalinkBase := serverURL + "/" + team + "/pl/"
+				if jsonOut {
+					out := struct {
+						ChannelID string              `json:"channel_id"`
+						Channel   string              `json:"channel"`
+						Posts     []mmChannelPostJSON `json:"posts"`
+					}{ChannelID: channel.ID, Channel: channel.Name, Posts: []mmChannelPostJSON{}}
+					for _, p := range roots {
+						author := p.UserID
+						if u, ok := userMap[p.UserID]; ok && u.Username != "" {
+							author = u.Username
+						}
+						out.Posts = append(out.Posts, mmChannelPostJSON{
+							ID: p.ID, Author: author, CreateAt: p.CreateAt,
+							Message: p.Message, Permalink: permalinkBase + p.ID,
+						})
+					}
+					return printJSON(cmd, out)
+				}
+				return writeOutput(cmd, outputFile, formatter.FormatChannelPosts(channel.Name, roots, userMap, permalinkBase))
+			}
+			if cmd.Flags().Changed("limit") {
+				return fmt.Errorf("--limit применим только к каналу")
+			}
 			c, postID, err := mmClientFor(cmd, args[0])
 			if err != nil {
 				return err
@@ -210,19 +307,11 @@ func newMMGetCmd() *cobra.Command {
 				}
 				return printJSON(cmd, out)
 			}
-			output := formatter.FormatThread(thread, userMap)
-			if outputFile != "" {
-				if err := os.WriteFile(outputFile, []byte(output), 0o644); err != nil {
-					return fmt.Errorf("failed to write output file: %w", err)
-				}
-				fmt.Fprintf(cmd.ErrOrStderr(), "Saved to %s\n", outputFile)
-				return nil
-			}
-			fmt.Fprint(cmd.OutOrStdout(), output)
-			return nil
+			return writeOutput(cmd, outputFile, formatter.FormatThread(thread, userMap))
 		},
 	}
 	cmd.Flags().StringVarP(&outputFile, "output", "o", "", "записать вывод в файл")
+	cmd.Flags().IntVarP(&limit, "limit", "n", 10, "канал: сколько последних корневых постов показать")
 	return cmd
 }
 
@@ -230,9 +319,10 @@ func newMMWatchCmd() *cobra.Command {
 	var interval int
 	var ignoreAuthor string
 	var format string
+	var history int
 	cmd := &cobra.Command{
-		Use:   "watch <url>",
-		Short: "Наблюдать за тредом, стримить события (JSONL по умолчанию)",
+		Use:   "watch <url|канал>",
+		Short: "Наблюдать за тредом или каналом, стримить события (JSONL по умолчанию)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if format != "json" && format != "text" {
@@ -240,6 +330,46 @@ func newMMWatchCmd() *cobra.Command {
 			}
 			if interval <= 0 {
 				return fmt.Errorf("--interval must be a positive number of seconds, got %d", interval)
+			}
+			if history < 0 {
+				return fmt.Errorf("--history не может быть отрицательным, получено %d", history)
+			}
+			// Канальный режим: URL канала или голое имя (тогда сервер и team —
+			// из team_url в конфиге, как в mm post). Иначе — тредовый пермалинк.
+			var serverURL, team, channelName string
+			if strings.Contains(args[0], "://") {
+				serverURL, team, channelName, _ = parseChannelURL(args[0])
+			} else {
+				var err error
+				channelName = args[0]
+				if serverURL, team, err = mmTeamURL(cmd); err != nil {
+					return err
+				}
+			}
+			if channelName != "" {
+				token, err := mmToken(cmd)
+				if err != nil {
+					return err
+				}
+				c := client.NewClient(serverURL, token)
+				channel, err := c.GetChannelByName(team, channelName)
+				if err != nil {
+					return fmt.Errorf("failed to resolve channel: %w", err)
+				}
+				ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+				defer stop()
+				return watch.RunChannel(ctx, cmd.OutOrStdout(), c, watch.ChannelOptions{
+					ChannelID:     channel.ID,
+					ChannelName:   channel.Name,
+					PermalinkBase: serverURL + "/" + team + "/pl/",
+					IgnoreAuthor:  ignoreAuthor,
+					History:       history,
+					Interval:      time.Duration(interval) * time.Second,
+					Format:        format,
+				})
+			}
+			if history > 0 {
+				return fmt.Errorf("--history применим только к URL канала (…/channels/<имя>)")
 			}
 			c, postID, err := mmClientFor(cmd, args[0])
 			if err != nil {
@@ -257,8 +387,9 @@ func newMMWatchCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVar(&interval, "interval", 15, "интервал опроса, сек")
-	cmd.Flags().StringVar(&ignoreAuthor, "ignore-author", "", "username, чьи посты не эмитить как new_reply")
+	cmd.Flags().StringVar(&ignoreAuthor, "ignore-author", "", "username, чьи посты не эмитить как события")
 	cmd.Flags().StringVar(&format, "format", "json", `формат событий: "json" или "text"`)
+	cmd.Flags().IntVar(&history, "history", 0, "канал: сколько последних корневых постов отдать как history при старте")
 	return cmd
 }
 
@@ -349,6 +480,50 @@ func newMMDeleteCmd() *cobra.Command {
 			return nil
 		},
 	}
+	return cmd
+}
+
+func newMMReactCmd() *cobra.Command {
+	var remove bool
+	cmd := &cobra.Command{
+		Use:   "react <url> <emoji>",
+		Short: "Поставить реакцию на пост (--remove — снять свою)",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			emoji := strings.Trim(args[1], ":")
+			if emoji == "" {
+				return fmt.Errorf("пустое имя эмодзи: %q", args[1])
+			}
+			c, postID, err := mmClientFor(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			me, err := c.GetMe()
+			if err != nil {
+				return fmt.Errorf("failed to fetch current user: %w", err)
+			}
+			action, verb := "added", "add"
+			if remove {
+				action, verb = "removed", "remove"
+				err = c.DeleteReaction(me.ID, postID, emoji)
+			} else {
+				err = c.AddReaction(me.ID, postID, emoji)
+			}
+			if err != nil {
+				return fmt.Errorf("failed to %s reaction: %w", verb, err)
+			}
+			if jsonOut {
+				return printJSON(cmd, map[string]string{"post_id": postID, "emoji": emoji, "action": action})
+			}
+			if remove {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Removed :%s: from post %s\n", emoji, postID)
+			} else {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Added :%s: to post %s\n", emoji, postID)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&remove, "remove", false, "снять свою реакцию вместо добавления")
 	return cmd
 }
 
