@@ -18,13 +18,37 @@ const mmThreadFixture = `{
   }
 }`
 
-func fakeMM(t *testing.T) (*httptest.Server, *[]string) {
+func fakeMM(t *testing.T) (*httptest.Server, *[]string, *[]string) {
 	t.Helper()
 	clearServiceEnv(t)
-	var created []string
+	var created, deleted []string
+	posts := map[string]string{
+		"root1":  `{"id":"root1","create_at":100,"user_id":"u1","message":"Корневое сообщение","root_id":"","channel_id":"ch1"}`,
+		"reply1": `{"id":"reply1","create_at":200,"user_id":"u2","message":"Ответ в тред","root_id":"root1","channel_id":"ch1"}`,
+		"err1":   `{"id":"err1","create_at":300,"user_id":"u1","message":"Не удаляется","root_id":"","channel_id":"ch1"}`,
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v4/posts/{id}/thread", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(mmThreadFixture))
+	})
+	mux.HandleFunc("GET /api/v4/posts/{id}", func(w http.ResponseWriter, r *http.Request) {
+		post, ok := posts[r.PathValue("id")]
+		if !ok {
+			http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+			return
+		}
+		w.Write([]byte(post))
+	})
+	mux.HandleFunc("GET /api/v4/users/me", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":"u1","username":"sergey"}`))
+	})
+	mux.HandleFunc("DELETE /api/v4/posts/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("id") == "err1" {
+			http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+			return
+		}
+		deleted = append(deleted, r.PathValue("id"))
+		w.Write([]byte(`{"status":"OK"}`))
 	})
 	mux.HandleFunc("POST /api/v4/users/ids", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`[{"id":"u1","username":"sergey"},{"id":"u2","username":"bot"}]`))
@@ -41,11 +65,11 @@ func fakeMM(t *testing.T) (*httptest.Server, *[]string) {
 	t.Cleanup(ts.Close)
 	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("SINGULARITY_MM_TOKEN", "mm-token")
-	return ts, &created
+	return ts, &created, &deleted
 }
 
 func TestMMGetHuman(t *testing.T) {
-	ts, _ := fakeMM(t)
+	ts, _, _ := fakeMM(t)
 	out, _, err := runCLI(t, "mm", "get", ts.URL+"/team/pl/root1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -58,7 +82,7 @@ func TestMMGetHuman(t *testing.T) {
 }
 
 func TestMMGetJSON(t *testing.T) {
-	ts, _ := fakeMM(t)
+	ts, _, _ := fakeMM(t)
 	out, _, err := runCLI(t, "--json", "mm", "get", ts.URL+"/team/pl/root1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -79,7 +103,7 @@ func TestMMGetJSON(t *testing.T) {
 }
 
 func TestMMReply(t *testing.T) {
-	ts, created := fakeMM(t)
+	ts, created, _ := fakeMM(t)
 	_, errOut, err := runCLI(t, "mm", "reply", ts.URL+"/team/pl/reply1", "-m", "сделано")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

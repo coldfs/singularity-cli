@@ -23,7 +23,7 @@ import (
 
 func newMMCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "mm", Short: "Треды и посты Mattermost"}
-	cmd.AddCommand(newMMGetCmd(), newMMWatchCmd(), newMMReplyCmd(), newMMPostCmd())
+	cmd.AddCommand(newMMGetCmd(), newMMWatchCmd(), newMMReplyCmd(), newMMPostCmd(), newMMDeleteCmd())
 	return cmd
 }
 
@@ -314,6 +314,41 @@ func newMMReplyCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&message, "message", "m", "", "текст сообщения (обязателен)")
 	_ = cmd.MarkFlagRequired("message")
+	return cmd
+}
+
+func newMMDeleteCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "delete <url>",
+		Short: "Удалить свой пост по permalink",
+		Long:  "Удалить свой пост по permalink. Внимание: удаление корневого поста удаляет весь тред.",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, postID, err := mmClientFor(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			post, err := c.GetPost(postID)
+			if err != nil {
+				return fmt.Errorf("failed to fetch post: %w", err)
+			}
+			me, err := c.GetMe()
+			if err != nil {
+				return fmt.Errorf("failed to fetch current user: %w", err)
+			}
+			if post.UserID != me.ID {
+				return fmt.Errorf("нельзя удалить чужой пост (автор %s)", post.UserID)
+			}
+			if err := c.DeletePost(postID); err != nil {
+				return fmt.Errorf("failed to delete post: %w", err)
+			}
+			if jsonOut {
+				return printJSON(cmd, map[string]string{"post_id": postID})
+			}
+			fmt.Fprintf(cmd.ErrOrStderr(), "Deleted post %s\n", postID)
+			return nil
+		},
+	}
 	return cmd
 }
 

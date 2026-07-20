@@ -11,9 +11,13 @@ var jsonOut bool
 // поэтому пакетные переменные флагов сбрасываются между вызовами (важно для тестов).
 func NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
-		Use:          "singularity-cli",
-		Short:        "Единый CLI рабочего окружения: Jira, Mattermost, QA-panel",
-		SilenceUsage: true,
+		Use:   "singularity-cli",
+		Short: "Единый CLI рабочего окружения: Jira, Mattermost, QA-panel",
+		// SilenceUsage включается только после успешного парсинга: ошибки
+		// вызова (аргументы/флаги) печатают usage, runtime-ошибки — нет.
+		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+			cmd.SilenceUsage = true
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},

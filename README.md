@@ -6,7 +6,7 @@
 
 ## Установка
 
-Требуется Go ≥ 1.23.
+Требуется Go ≥ 1.26.
 
 ```bash
 # в PATH (кладёт бинарник в ~/go/bin)
@@ -67,16 +67,20 @@ singularity-cli jira sprint PROJ --open
 | `watch <permalink> [--interval <сек>] [--ignore-author <username>] [--format json\|text]` | Наблюдать за тредом и стримить события |
 | `reply <permalink> -m "<текст>"` | Ответить в тред |
 | `post <канал> -m "<текст>"` | Опубликовать пост в канал; печатает пермалинк созданного поста |
+| `delete <permalink>` | Удалить свой пост (чужой — ошибка ещё до запроса на удаление) |
 
 ```bash
 singularity-cli mm get https://mm.example.com/team/pl/abc123
 singularity-cli mm reply https://mm.example.com/team/pl/abc123 -m "готово"
+singularity-cli mm delete https://mm.example.com/team/pl/abc123
 singularity-cli mm watch https://mm.example.com/team/pl/abc123 --ignore-author mybot
 singularity-cli mm post https://mm.example.com/myteam/channels/town-square -m "отчёт готов"
 singularity-cli mm post town-square -m "отчёт готов"   # имя канала + team_url из конфига
 ```
 
 `post` принимает канал двумя способами: полным URL канала или голым именем — тогда сервер и team берутся из `team_url` в конфиге (нет в конфиге — CLI спросит и запомнит; без TTY вернёт ошибку с подсказкой). Напечатанный пермалинк сразу пригоден для `mm get` / `mm watch` / `mm reply`.
+
+`delete` перед удалением сверяет автора поста с текущим пользователем (`/users/me`) — чужой пост не удалит даже админский токен. ⚠️ Удаление корневого поста треда удаляет весь тред (поведение Mattermost).
 
 `watch` по умолчанию пишет line-delimited JSON (по событию на строку) — удобно скармливать агенту через `tail -F`; `--format text` даёт человекочитаемый режим. Типы событий:
 

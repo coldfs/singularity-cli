@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -29,6 +30,31 @@ func clearServiceEnv(t *testing.T) {
 		"SINGULARITY_QA_SERVER",
 	} {
 		t.Setenv(v, "")
+	}
+}
+
+func TestBadArgsShowUsage(t *testing.T) {
+	clearServiceEnv(t)
+	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	out, errOut, err := runCLI(t, "qa", "deploy")
+	if err == nil {
+		t.Fatal("expected arg-count error")
+	}
+	// Cobra печатает usage через OutOrStderr: в тестах с SetOut он попадает в out.
+	if !strings.Contains(out+errOut, "deploy <project> <branch> [server]") {
+		t.Errorf("validation error must print usage, got out:\n%s\nerr:\n%s", out, errOut)
+	}
+}
+
+func TestRuntimeErrorDoesNotShowUsage(t *testing.T) {
+	clearServiceEnv(t)
+	t.Setenv("SINGULARITY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	out, errOut, err := runCLI(t, "mm", "get", "https://mm.example.com/team/pl/x1")
+	if err == nil {
+		t.Fatal("expected not-configured error")
+	}
+	if strings.Contains(out+errOut, "Usage:") {
+		t.Errorf("runtime error must not print usage, got out:\n%s\nerr:\n%s", out, errOut)
 	}
 }
 

@@ -7,7 +7,7 @@ import (
 )
 
 func TestMMPostByChannelURL(t *testing.T) {
-	ts, created := fakeMM(t)
+	ts, created, _ := fakeMM(t)
 	out, _, err := runCLI(t, "mm", "post", ts.URL+"/myteam/channels/town-square", "-m", "отчёт готов")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -25,7 +25,7 @@ func TestMMPostByChannelURL(t *testing.T) {
 }
 
 func TestMMPostByChannelName(t *testing.T) {
-	ts, created := fakeMM(t)
+	ts, created, _ := fakeMM(t)
 	t.Setenv("SINGULARITY_MM_TEAM_URL", ts.URL+"/myteam")
 	out, _, err := runCLI(t, "mm", "post", "town-square", "-m", "привет")
 	if err != nil {
@@ -40,7 +40,7 @@ func TestMMPostByChannelName(t *testing.T) {
 }
 
 func TestMMPostByNameWithoutTeamURL(t *testing.T) {
-	_, _ = fakeMM(t)
+	_, _, _ = fakeMM(t)
 	_, _, err := runCLI(t, "mm", "post", "town-square", "-m", "привет")
 	if err == nil || !strings.Contains(err.Error(), "auth mm") {
 		t.Errorf("expected not-configured hint, got: %v", err)
@@ -48,7 +48,7 @@ func TestMMPostByNameWithoutTeamURL(t *testing.T) {
 }
 
 func TestMMPostJSON(t *testing.T) {
-	ts, _ := fakeMM(t)
+	ts, _, _ := fakeMM(t)
 	out, _, err := runCLI(t, "--json", "mm", "post", ts.URL+"/myteam/channels/town-square", "-m", "привет")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
